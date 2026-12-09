@@ -36,7 +36,7 @@
   "extra": {
     "name": "Entry Activity Log",
     "handle": "entry-activity-log",
-    "developer": "Brijesh",
+    "developer": "Kalkani systems",
     "documentationUrl": "https://github.com/ks-brijeshr/craft-entry-activity-log/blob/main/README.md"
   },
   "config": {
