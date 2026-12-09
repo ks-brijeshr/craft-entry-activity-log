@@ -2,10 +2,6 @@
 
 Keeps a log of who created, updated or deleted entries, with a control panel page to browse it.
 
-Built as a learning exercise (ticket KD-7910). It touches every core plugin feature:
-settings, events, an install migration with a custom table, a service, a CP section,
-a CP controller, a user permission and a console command.
-
 ## Requirements
 
 - Craft CMS 4.0.0 or later (tested on 4.17.8)
