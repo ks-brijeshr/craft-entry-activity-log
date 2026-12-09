@@ -1,0 +1,51 @@
+{
+  "name": "entrytrail/craft-entry-activity-log",
+  "description": "Keeps a log of who created, updated or deleted entries, with a control panel page to browse it.",
+  "type": "craft-plugin",
+  "keywords": [
+    "craft",
+    "cms",
+    "craftcms",
+    "craft-plugin",
+    "entries",
+    "activity log",
+    "audit"
+  ],
+  "license": "MIT",
+  "authors": [
+    {
+      "name": "Kalkani systems plugins",
+      "homepage": "https://github.com/ks-brijeshr"
+    }
+  ],
+  "support": {
+    "email": "eliza.langworth@ethereal.email",
+    "issues": "https://github.com/ks-brijeshr/craft-entry-activity-log/issues?state=open",
+    "source": "https://github.com/ks-brijeshr/craft-entry-activity-log",
+    "docs": "https://github.com/ks-brijeshr/craft-entry-activity-log/blob/main/README.md"
+  },
+  "require": {
+    "php": "^8.0.2",
+    "craftcms/cms": "^4.0.0"
+  },
+  "autoload": {
+    "psr-4": {
+      "entrytrail\\entryactivitylog\\": "src/"
+    }
+  },
+  "extra": {
+    "name": "Entry Activity Log",
+    "handle": "entry-activity-log",
+    "developer": "Brijesh",
+    "documentationUrl": "https://github.com/ks-brijeshr/craft-entry-activity-log/blob/main/README.md"
+  },
+  "config": {
+    "allow-plugins": {
+      "craftcms/plugin-installer": true,
+      "yiisoft/yii2-composer": true
+    },
+    "platform": {
+      "php": "8.0.2"
+    }
+  }
+}

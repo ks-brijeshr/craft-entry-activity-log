@@ -1,0 +1,62 @@
+{# Rendered by LogsController::actionIndex(). The leading underscore keeps
+   Craft from serving this template directly at a URL, so it is only ever
+   rendered with the variables the controller passes in. #}
+{% extends '_layouts/cp.twig' %}
+
+{% set title = 'Entry Activity Log'|t('entry-activity-log') %}
+
+{% block actionButton %}
+    {% if canClear and totalLogs %}
+        <form method="post" accept-charset="UTF-8">
+            {# csrfInput: Craft rejects POSTs without a valid token.
+               actionInput: tells Craft which controller action handles the post.
+               redirectInput: where asSuccess() sends the user afterwards (hashed so it can't be tampered with). #}
+            {{ csrfInput() }}
+            {{ actionInput('entry-activity-log/logs/clear') }}
+            {{ redirectInput('entry-activity-log') }}
+            <button type="submit" class="btn submit"
+                onclick="return confirm('{{ 'Delete all log rows?'|t('entry-activity-log')|e('js') }}')">
+                {{ 'Clear log'|t('entry-activity-log') }}
+            </button>
+        </form>
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+    {% if logs is empty %}
+        <p class="zilch">{{ 'Nothing logged yet. Save an entry to see it here.'|t('entry-activity-log') }}</p>
+    {% else %}
+        <p class="light">
+            {{ 'Showing the newest {shown} of {total} rows.'|t('entry-activity-log', { shown: logs|length, total: totalLogs }) }}
+        </p>
+        <table class="data fullwidth">
+            <thead>
+                <tr>
+                    <th scope="col">{{ 'Date'|t('app') }}</th>
+                    <th scope="col">{{ 'Action'|t('entry-activity-log') }}</th>
+                    <th scope="col">{{ 'Entry'|t('app') }}</th>
+                    <th scope="col">{{ 'Section'|t('app') }}</th>
+                    <th scope="col">{{ 'User'|t('app') }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for log in logs %}
+                    <tr>
+                        {# dateCreated is a DateTime (see Logs::getRecentLogs()), so this shows the viewer's timezone. #}
+                        <td>{{ log.dateCreated|datetime('short') }}</td>
+                        <td>{{ log.action|t('entry-activity-log') }}</td>
+                        <td>
+                            {% if log.entryId and log.action != 'deleted' and log.sectionHandle %}
+                                <a href="{{ cpUrl("entries/#{log.sectionHandle}/#{log.entryId}") }}">{{ log.entryTitle }}</a>
+                            {% else %}
+                                {{ log.entryTitle }}
+                            {% endif %}
+                        </td>
+                        <td><code>{{ log.sectionHandle }}</code></td>
+                        <td>{{ log.username ?? 'System / console'|t('entry-activity-log') }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
+{% endblock %}

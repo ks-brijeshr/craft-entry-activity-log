@@ -1,0 +1,44 @@
+{# Rendered by Plugin::settingsHtml(). Craft wraps this in its settings layout,
+   adds the <form>, the CSRF token and the Save button. Field names must match
+   the Settings model's property names. #}
+{% import '_includes/forms.twig' as forms %}
+
+{% macro configWarning(setting, overrides) %}
+    {% if setting in overrides %}
+        {{ 'This is being overridden by the `{setting}` setting in `config/entry-activity-log.php`.'|t('entry-activity-log', { setting: setting })|md(inlineOnly=true) }}
+    {% endif %}
+{% endmacro %}
+
+{{ forms.lightswitchField({
+    first: true,
+    label: 'Enable logging'|t('entry-activity-log'),
+    instructions: 'Turn off to stop writing new log rows.'|t('entry-activity-log'),
+    name: 'enabled',
+    on: settings.enabled,
+    disabled: 'enabled' in overrides,
+    warning: _self.configWarning('enabled', overrides),
+    errors: settings.getErrors('enabled'),
+}) }}
+
+{{ forms.lightswitchField({
+    label: 'Log deletions'|t('entry-activity-log'),
+    instructions: 'Also log when an entry is deleted.'|t('entry-activity-log'),
+    name: 'logDeletes',
+    on: settings.logDeletes,
+    disabled: 'logDeletes' in overrides,
+    warning: _self.configWarning('logDeletes', overrides),
+    errors: settings.getErrors('logDeletes'),
+}) }}
+
+{{ forms.textField({
+    label: 'Retention (days)'|t('entry-activity-log'),
+    instructions: 'Rows older than this are removed by `php craft entry-activity-log/logs/prune`. Use 0 to keep everything.'|t('entry-activity-log')|md(inlineOnly=true),
+    name: 'retentionDays',
+    type: 'number',
+    min: 0,
+    size: 5,
+    value: settings.retentionDays,
+    disabled: 'retentionDays' in overrides,
+    warning: _self.configWarning('retentionDays', overrides),
+    errors: settings.getErrors('retentionDays'),
+}) }}
