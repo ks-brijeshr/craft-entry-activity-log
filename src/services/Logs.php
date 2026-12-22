@@ -10,6 +10,9 @@ use craft\db\Table as CraftTable;
 use craft\elements\Entry;
 use craft\helpers\DateTimeHelper;
 use craft\helpers\Db;
+use DateTime;
+use DateTimeZone;
+use Throwable;
 use yii\base\Component;
 
 /**
@@ -24,6 +27,10 @@ class Logs extends Component
     public const ACTION_CREATED = 'created';
     public const ACTION_UPDATED = 'updated';
     public const ACTION_DELETED = 'deleted';
+    public const ACTIONS = [self::ACTION_CREATED, self::ACTION_UPDATED, self::ACTION_DELETED];
+
+    /** "User" filter value for rows with no user (console commands, queue jobs, deleted users). */
+    public const USER_SYSTEM = 'system';
 
     /** Permission name registered in Plugin::registerPermissions(). */
     public const PERMISSION_CLEAR = 'entryActivityLog-clearLogs';
@@ -56,7 +63,7 @@ class Logs extends Component
             }
             $error = implode(', ', $record->getFirstErrors());
             $transaction->rollBack();
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             $transaction->rollBack();
             $error = $e->getMessage();
         }
@@ -66,14 +73,16 @@ class Logs extends Component
     }
 
     /**
-     * Newest log rows first, with the username joined in.
+     * One page of log rows, newest first, with the user's email joined in.
      *
      * Uses Craft's Query builder (plain arrays, not records) because a
      * read-only list page doesn't need full objects.
+     *
+     * @param array $filters See applyFilters() for the keys.
      */
-    public function getRecentLogs(int $limit = 100): array
+    public function getLogs(array $filters = [], int $offset = 0, int $limit = 7): array
     {
-        $rows = (new Query())
+        $query = (new Query())
             ->select([
                 'logs.id',
                 'logs.entryId',
@@ -81,13 +90,15 @@ class Logs extends Component
                 'logs.entryTitle',
                 'logs.sectionHandle',
                 'logs.dateCreated',
-                'users.username',
+                'users.email',
             ])
             ->from(['logs' => Table::LOGS])
             ->leftJoin(['users' => CraftTable::USERS], '[[users.id]] = [[logs.userId]]')
             ->orderBy(['logs.dateCreated' => SORT_DESC, 'logs.id' => SORT_DESC])
-            ->limit($limit)
-            ->all();
+            ->offset($offset)
+            ->limit($limit);
+
+        $rows = $this->applyFilters($query, $filters)->all();
 
         // The database returns dates as plain UTC strings. Twig would treat a plain
         // string as local time, so convert to DateTime objects (DateTimeHelper reads
@@ -96,6 +107,102 @@ class Logs extends Component
             $row['dateCreated'] = DateTimeHelper::toDateTime($row['dateCreated']);
             return $row;
         }, $rows);
+    }
+
+    /**
+     * How many rows match the filters (all rows when there are none). Used for paging.
+     */
+    public function getLogCount(array $filters = []): int
+    {
+        $query = (new Query())->from(['logs' => Table::LOGS]);
+
+        return (int)$this->applyFilters($query, $filters)->count('[[logs.id]]');
+    }
+
+    /**
+     * Section handles that appear in the log, for the filter dropdown.
+     * Read from the log itself (not from Craft's sections) so rows of a
+     * deleted or renamed section can still be filtered.
+     *
+     * @return string[]
+     */
+    public function getLoggedSectionHandles(): array
+    {
+        return (new Query())
+            ->select(['sectionHandle'])
+            ->distinct()
+            ->from(Table::LOGS)
+            ->where(['not', ['sectionHandle' => null]])
+            ->orderBy(['sectionHandle' => SORT_ASC])
+            ->column();
+    }
+
+    /**
+     * Users that appear in the log, for the filter dropdown: [id => email].
+     */
+    public function getLoggedUsers(): array
+    {
+        return (new Query())
+            ->select(['users.email', 'users.id'])
+            ->distinct()
+            ->from(['logs' => Table::LOGS])
+            ->innerJoin(['users' => CraftTable::USERS], '[[users.id]] = [[logs.userId]]')
+            ->orderBy(['users.email' => SORT_ASC])
+            ->indexBy('id')
+            ->column();
+    }
+
+    /**
+     * Adds a WHERE condition for each filter that has a value. Empty or invalid
+     * values are ignored, so a bad URL shows unfiltered rows instead of an error.
+     *
+     * Keys: logAction, section, user (a user ID, or USER_SYSTEM for rows with no user),
+     * from / to (Y-m-d days in the system timezone, both inclusive), search (title text).
+     */
+    private function applyFilters(Query $query, array $filters): Query
+    {
+        $action = $filters['logAction'] ?? '';
+        if (in_array($action, self::ACTIONS, true)) {
+            $query->andWhere(['logs.action' => $action]);
+        }
+
+        if (!empty($filters['section'])) {
+            $query->andWhere(['logs.sectionHandle' => $filters['section']]);
+        }
+
+        $user = $filters['user'] ?? '';
+        if ($user === self::USER_SYSTEM) {
+            $query->andWhere(['logs.userId' => null]);
+        } elseif (ctype_digit((string)$user)) {
+            $query->andWhere(['logs.userId' => (int)$user]);
+        }
+
+        // Dates are stored in UTC; prepareDateForDb() converts our local midnight to UTC.
+        if ($from = $this->parseDay($filters['from'] ?? '')) {
+            $query->andWhere(['>=', 'logs.dateCreated', Db::prepareDateForDb($from)]);
+        }
+        if ($to = $this->parseDay($filters['to'] ?? '')) {
+            // "To" includes that whole day, so compare against the next midnight.
+            $query->andWhere(['<', 'logs.dateCreated', Db::prepareDateForDb($to->modify('+1 day'))]);
+        }
+
+        if (!empty($filters['search'])) {
+            // Yii's "like" escapes % and _ in the value and adds the wildcards itself.
+            $query->andWhere(['like', 'logs.entryTitle', $filters['search']]);
+        }
+
+        return $query;
+    }
+
+    /**
+     * Turns a "Y-m-d" string (what <input type="date"> sends) into midnight of that
+     * day in the system timezone. Returns null for anything else, e.g. "2026-13-45".
+     */
+    private function parseDay(string $value): ?DateTime
+    {
+        $date = DateTime::createFromFormat('!Y-m-d', $value, new DateTimeZone(Craft::$app->getTimeZone()));
+
+        return $date && $date->format('Y-m-d') === $value ? $date : null;
     }
 
     public function getTotalLogs(): int

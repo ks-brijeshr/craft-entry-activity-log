@@ -1,5 +1,17 @@
 # Release Notes for Entry Activity Log
 
+## 1.1.0 - 2026-12-22
+
+### Added
+- Filter the log by action, section, user and date range.
+- Search the log by entry title, with a button to clear the search.
+- Page through all log rows, 50 per page. Previously only the newest 100 rows were shown.
+
+### Changed
+- The log now shows the date and the time, including seconds.
+- The log now shows the user's email instead of their username.
+
+
 ## 1.0.0 - 2026-12-08
 
 ### Added

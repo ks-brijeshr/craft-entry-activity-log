@@ -22,41 +22,174 @@
     {% endif %}
 {% endblock %}
 
+{% import '_includes/forms.twig' as forms %}
+
+{% css %}
+    .eal-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-bottom: 20px; }
+    .eal-filters label { display: block; margin-bottom: 4px; font-weight: bold; font-size: 12px; }
+    .eal-filters .eal-search { min-width: 220px; }
+    .eal-filters .eal-search .text { padding-inline-end: 30px; }
+    .eal-date { white-space: nowrap; }
+    .eal-pager { display: flex; align-items: center; gap: 10px; margin-top: 20px; }
+{% endcss %}
+
+{% js %}
+    (() => {
+        const input = document.getElementById('eal-search');
+        const clearBtn = document.getElementById('eal-search-clear');
+        if (!input || !clearBtn) {
+            return; // The filter bar isn't shown while the log is empty.
+        }
+
+        // Show the cross only while there is text to clear.
+        const toggle = () => clearBtn.classList.toggle('hidden', input.value === '');
+        input.addEventListener('input', toggle);
+        toggle();
+
+        clearBtn.addEventListener('click', () => {
+            input.value = '';
+            toggle();
+            input.focus();
+            // defaultValue is the search this page was loaded with. If the rows were
+            // searched, reload without the search; the other filters are kept.
+            if (input.defaultValue !== '') {
+                input.form.submit();
+            }
+        });
+    })();
+{% endjs %}
+
+{# Options for the filter dropdowns. An empty value means "don't filter". #}
+{% set actionSelectOptions = [{ label: 'All actions'|t('entry-activity-log'), value: '' }] %}
+{% for action in actionOptions %}
+    {% set actionSelectOptions = actionSelectOptions|merge([{ label: action|t('entry-activity-log')|capitalize, value: action }]) %}
+{% endfor %}
+
+{% set sectionSelectOptions = [{ label: 'All sections'|t('entry-activity-log'), value: '' }] %}
+{% for handle, name in sectionOptions %}
+    {% set sectionSelectOptions = sectionSelectOptions|merge([{ label: name, value: handle }]) %}
+{% endfor %}
+
+{% set userSelectOptions = [
+    { label: 'All users'|t('entry-activity-log'), value: '' },
+    { label: 'System / console'|t('entry-activity-log'), value: userSystem },
+] %}
+{% for id, email in userOptions %}
+    {% set userSelectOptions = userSelectOptions|merge([{ label: email, value: id ~ '' }]) %}
+{% endfor %}
+
 {% block content %}
-    {% if logs is empty %}
+    {% if not totalLogs %}
         <p class="zilch">{{ 'Nothing logged yet. Save an entry to see it here.'|t('entry-activity-log') }}</p>
     {% else %}
-        <p class="light">
-            {{ 'Showing the newest {shown} of {total} rows.'|t('entry-activity-log', { shown: logs|length, total: totalLogs }) }}
-        </p>
-        <table class="data fullwidth">
-            <thead>
-                <tr>
-                    <th scope="col">{{ 'Date'|t('app') }}</th>
-                    <th scope="col">{{ 'Action'|t('entry-activity-log') }}</th>
-                    <th scope="col">{{ 'Entry'|t('app') }}</th>
-                    <th scope="col">{{ 'Section'|t('app') }}</th>
-                    <th scope="col">{{ 'User'|t('app') }}</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for log in logs %}
+        {# GET, not POST: filters end up in the URL, so a filtered page can be bookmarked,
+           shared and reloaded, and no CSRF token is needed. Submitting starts again at page 1. #}
+        <form method="get" action="{{ cpUrl('entry-activity-log') }}" class="eal-filters">
+            <div class="eal-search">
+                <label for="eal-search">{{ 'Entry title'|t('entry-activity-log') }}</label>
+                {# texticon / clear-btn are Craft's own search field styles, so this looks like the entries search. #}
+                <div class="texticon search icon clearable">
+                    {{ forms.text({ id: 'eal-search', name: 'search', value: filters.search, placeholder: 'Search…'|t('app') }) }}
+                    <button type="button" id="eal-search-clear" class="clear-btn{{ filters.search is same as('') ? ' hidden' }}"
+                        title="{{ 'Clear search'|t('app') }}" aria-label="{{ 'Clear search'|t('app') }}"></button>
+                </div>
+            </div>
+            <div>
+                <label for="eal-action">{{ 'Action'|t('entry-activity-log') }}</label>
+                {{ forms.select({ id: 'eal-action', name: 'logAction', options: actionSelectOptions, value: filters.logAction }) }}
+            </div>
+            <div>
+                <label for="eal-section">{{ 'Section'|t('app') }}</label>
+                {{ forms.select({ id: 'eal-section', name: 'section', options: sectionSelectOptions, value: filters.section }) }}
+            </div>
+            <div>
+                <label for="eal-user">{{ 'User'|t('app') }}</label>
+                {{ forms.select({ id: 'eal-user', name: 'user', options: userSelectOptions, value: filters.user }) }}
+            </div>
+            <div>
+                <label for="eal-from">{{ 'From'|t('entry-activity-log') }}</label>
+                <input type="date" class="text" id="eal-from" name="from" value="{{ filters.from }}">
+            </div>
+            <div>
+                <label for="eal-to">{{ 'To'|t('entry-activity-log') }}</label>
+                <input type="date" class="text" id="eal-to" name="to" value="{{ filters.to }}">
+            </div>
+            <div>
+                <button type="submit" class="btn submit">{{ 'Filter'|t('entry-activity-log') }}</button>
+                {% if activeFilters is not empty %}
+                    <a class="btn" href="{{ cpUrl('entry-activity-log') }}">{{ 'Reset'|t('entry-activity-log') }}</a>
+                {% endif %}
+            </div>
+        </form>
+
+        {% if logs is empty %}
+            <p class="zilch">{{ 'No log rows match these filters.'|t('entry-activity-log') }}</p>
+        {% else %}
+            <p class="light">
+                {% if activeFilters is not empty %}
+                    {{ 'Showing {first}–{last} of {total} matching rows ({all} in total).'|t('entry-activity-log', {
+                        first: offset + 1, last: offset + logs|length, total: total, all: totalLogs,
+                    }) }}
+                {% else %}
+                    {{ 'Showing {first}–{last} of {total} rows.'|t('entry-activity-log', {
+                        first: offset + 1, last: offset + logs|length, total: total,
+                    }) }}
+                {% endif %}
+            </p>
+            <table class="data fullwidth">
+                <thead>
                     <tr>
-                        {# dateCreated is a DateTime (see Logs::getRecentLogs()), so this shows the viewer's timezone. #}
-                        <td>{{ log.dateCreated|datetime('short') }}</td>
-                        <td>{{ log.action|t('entry-activity-log') }}</td>
-                        <td>
-                            {% if log.entryId and log.action != 'deleted' and log.sectionHandle %}
-                                <a href="{{ cpUrl("entries/#{log.sectionHandle}/#{log.entryId}") }}">{{ log.entryTitle }}</a>
-                            {% else %}
-                                {{ log.entryTitle }}
-                            {% endif %}
-                        </td>
-                        <td><code>{{ log.sectionHandle }}</code></td>
-                        <td>{{ log.username ?? 'System / console'|t('entry-activity-log') }}</td>
+                        <th scope="col">{{ 'Date & time'|t('entry-activity-log') }}</th>
+                        <th scope="col">{{ 'Action'|t('entry-activity-log') }}</th>
+                        <th scope="col">{{ 'Entry'|t('app') }}</th>
+                        <th scope="col">{{ 'Section'|t('app') }}</th>
+                        <th scope="col">{{ 'Email'|t('app') }}</th>
                     </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    {% for log in logs %}
+                        <tr>
+                            {# dateCreated is a DateTime (see Logs::getLogs()), so this shows the viewer's timezone.
+                               'medium' time includes seconds, which helps when one entry is saved several times in a minute. #}
+                            <td class="eal-date">
+                                <time datetime="{{ log.dateCreated|atom }}">
+                                    {{ log.dateCreated|date('medium') }}<br>
+                                    <span class="light">{{ log.dateCreated|time('medium') }}</span>
+                                </time>
+                            </td>
+                            <td>{{ log.action|t('entry-activity-log') }}</td>
+                            <td>
+                                {% if log.entryId and log.action != 'deleted' and log.sectionHandle %}
+                                    <a href="{{ cpUrl("entries/#{log.sectionHandle}/#{log.entryId}") }}">{{ log.entryTitle }}</a>
+                                {% else %}
+                                    {{ log.entryTitle }}
+                                {% endif %}
+                            </td>
+                            <td><code>{{ log.sectionHandle }}</code></td>
+                            <td>{{ log.email ?? 'System / console'|t('entry-activity-log') }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+
+            {% if totalPages > 1 %}
+                {# Page links keep the active filters, so paging never loses them. #}
+                <nav class="eal-pager" aria-label="{{ 'Pages'|t('entry-activity-log') }}">
+                    {% if page > 1 %}
+                        <a class="btn" href="{{ cpUrl('entry-activity-log', activeFilters|merge({ page: page - 1 })) }}">← {{ 'Previous'|t('entry-activity-log') }}</a>
+                    {% else %}
+                        <span class="btn disabled" aria-disabled="true">← {{ 'Previous'|t('entry-activity-log') }}</span>
+                    {% endif %}
+
+                    <span>{{ 'Page {page} of {totalPages}'|t('entry-activity-log', { page: page, totalPages: totalPages }) }}</span>
+
+                    {% if page < totalPages %}
+                        <a class="btn" href="{{ cpUrl('entry-activity-log', activeFilters|merge({ page: page + 1 })) }}">{{ 'Next'|t('entry-activity-log') }} →</a>
+                    {% else %}
+                        <span class="btn disabled" aria-disabled="true">{{ 'Next'|t('entry-activity-log') }} →</span>
+                    {% endif %}
+                </nav>
+            {% endif %}
+        {% endif %}
     {% endif %}
 {% endblock %}

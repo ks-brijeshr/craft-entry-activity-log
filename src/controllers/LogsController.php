@@ -33,16 +33,59 @@ class LogsController extends Controller
         return true;
     }
 
+    /** Rows shown on one page of the log. */
+    public const PAGE_SIZE = 7;
+
+    /**
+     * Query-string keys the filter form sends.
+     * It is "logAction" because Craft reserves "action": it would run the value as a controller action.
+     */
+    private const FILTER_KEYS = ['search', 'logAction', 'section', 'user', 'from', 'to'];
+
     /**
      * GET /admin/entry-activity-log (mapped in Plugin::registerCpRoutes()).
+     *
+     * Filters and the page number come from the query string, e.g.
+     * ?logAction=deleted&from=2026-12-01&page=2, so a filtered page can be bookmarked or shared.
      */
     public function actionIndex(): Response
     {
+        $request = Craft::$app->getRequest();
         $logs = Plugin::getInstance()->getLogs();
 
+        $filters = [];
+        foreach (self::FILTER_KEYS as $key) {
+            // Anything that isn't a plain string (e.g. ?user[]=1) is treated as empty.
+            $value = $request->getQueryParam($key);
+            $filters[$key] = is_string($value) ? trim($value) : '';
+        }
+
+        $total = $logs->getLogCount($filters);
+        $totalPages = max(1, (int)ceil($total / self::PAGE_SIZE));
+        // Keep the page inside 1..$totalPages, so ?page=999 shows the last page.
+        $page = min(max(1, (int)$request->getQueryParam('page', 1)), $totalPages);
+        $offset = ($page - 1) * self::PAGE_SIZE;
+
+        $sectionOptions = [];
+        foreach ($logs->getLoggedSectionHandles() as $handle) {
+            // Show the section's name when it still exists, otherwise its old handle.
+            $sectionOptions[$handle] = Craft::$app->getSections()->getSectionByHandle($handle)?->name ?? $handle;
+        }
+
         return $this->renderTemplate('entry-activity-log/_index', [
-            'logs' => $logs->getRecentLogs(),
+            'logs' => $logs->getLogs($filters, $offset, self::PAGE_SIZE),
+            'filters' => $filters,
+            // Only the filters in use, so page links stay short.
+            'activeFilters' => array_filter($filters, fn($value) => $value !== ''),
+            'total' => $total,
             'totalLogs' => $logs->getTotalLogs(),
+            'page' => $page,
+            'totalPages' => $totalPages,
+            'offset' => $offset,
+            'actionOptions' => Logs::ACTIONS,
+            'sectionOptions' => $sectionOptions,
+            'userOptions' => $logs->getLoggedUsers(),
+            'userSystem' => Logs::USER_SYSTEM,
             'canClear' => Craft::$app->getUser()->checkPermission(Logs::PERMISSION_CLEAR),
         ]);
     }
