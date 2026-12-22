@@ -6,6 +6,7 @@ use entrytrail\entryactivitylog\Plugin;
 use entrytrail\entryactivitylog\services\Logs;
 use Craft;
 use craft\web\Controller;
+use craft\web\Response as CraftResponse;
 use yii\web\Response;
 
 /**
@@ -52,13 +53,7 @@ class LogsController extends Controller
     {
         $request = Craft::$app->getRequest();
         $logs = Plugin::getInstance()->getLogs();
-
-        $filters = [];
-        foreach (self::FILTER_KEYS as $key) {
-            // Anything that isn't a plain string (e.g. ?user[]=1) is treated as empty.
-            $value = $request->getQueryParam($key);
-            $filters[$key] = is_string($value) ? trim($value) : '';
-        }
+        $filters = $this->getFilters();
 
         $total = $logs->getLogCount($filters);
         $totalPages = max(1, (int)ceil($total / self::PAGE_SIZE));
@@ -86,19 +81,57 @@ class LogsController extends Controller
             'sectionOptions' => $sectionOptions,
             'userOptions' => $logs->getLoggedUsers(),
             'userSystem' => Logs::USER_SYSTEM,
-            'canClear' => Craft::$app->getUser()->checkPermission(Logs::PERMISSION_CLEAR),
+            // Only admins can clear and export the log.
+            'isAdmin' => Craft::$app->getUser()->getIsAdmin(),
         ]);
     }
 
     /**
-     * POST action=entry-activity-log/logs/clear — deletes all rows.
+     * GET /admin/entry-activity-log/export (mapped in Plugin::registerCpRoutes()).
+     *
+     * Downloads every row that matches the filters (not just one page) as a CSV file.
+     * Takes the same query string as actionIndex(). Admins only.
+     */
+    public function actionExport(): Response
+    {
+        // false = still allowed where allowAdminChanges is off (usual on production).
+        $this->requireAdmin(false);
+
+        // The dates below are in this timezone, so name it in the column heading.
+        $dateHeading = Craft::t('entry-activity-log', 'Date & time') . ' (' . Craft::$app->getTimeZone() . ')';
+
+        $rows = [];
+        foreach (Plugin::getInstance()->getLogs()->getLogs($this->getFilters(), 0, null) as $log) {
+            $rows[] = [
+                $dateHeading => $log['dateCreated']->format('Y-m-d H:i:s'),
+                Craft::t('entry-activity-log', 'Action') => $log['action'],
+                Craft::t('app', 'Entry') => $log['entryTitle'],
+                Craft::t('entry-activity-log', 'Entry ID') => $log['entryId'] ?? '',
+                Craft::t('app', 'Section') => $log['sectionHandle'],
+                Craft::t('app', 'Email') => $log['email'] ?? Craft::t('entry-activity-log', 'System / console'),
+            ];
+        }
+
+        // Craft's CSV formatter uses the array keys as the heading row. It also makes the file
+        // open correctly in Excel and stops titles like "=1+1" from running as formulas.
+        $this->response->format = CraftResponse::FORMAT_CSV;
+        $this->response->data = $rows;
+        $this->response->setDownloadHeaders('entry-activity-log-' . date('Y-m-d-His') . '.csv');
+
+        return $this->response;
+    }
+
+    /**
+     * POST action=entry-activity-log/logs/clear — deletes all rows. Admins only.
      */
     public function actionClear(): ?Response
     {
         // Destructive actions must be POST (so a link or image tag can't trigger them)
         // and Craft checks the CSRF token on every POST automatically.
         $this->requirePostRequest();
-        $this->requirePermission(Logs::PERMISSION_CLEAR);
+        // false = still allowed where allowAdminChanges is off (usual on production),
+        // because clearing the log doesn't change any site configuration.
+        $this->requireAdmin(false);
 
         $deleted = Plugin::getInstance()->getLogs()->clearLogs();
 
@@ -107,5 +140,20 @@ class LogsController extends Controller
         return $this->asSuccess(Craft::t('entry-activity-log', '{count} log rows deleted.', [
             'count' => $deleted,
         ]));
+    }
+
+    /**
+     * Reads the filters from the query string. Unused filters are empty strings.
+     */
+    private function getFilters(): array
+    {
+        $filters = [];
+        foreach (self::FILTER_KEYS as $key) {
+            // Anything that isn't a plain string (e.g. ?user[]=1) is treated as empty.
+            $value = Craft::$app->getRequest()->getQueryParam($key);
+            $filters[$key] = is_string($value) ? trim($value) : '';
+        }
+
+        return $filters;
     }
 }

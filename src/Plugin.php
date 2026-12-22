@@ -11,9 +11,7 @@ use craft\base\Plugin as BasePlugin;
 use craft\elements\Entry;
 use craft\events\ModelEvent;
 use craft\events\RegisterUrlRulesEvent;
-use craft\events\RegisterUserPermissionsEvent;
 use craft\helpers\ElementHelper;
-use craft\services\UserPermissions;
 use craft\web\UrlManager;
 use yii\base\Event;
 
@@ -70,7 +68,6 @@ class Plugin extends BasePlugin
         // because some events can fire before Craft finishes initializing.
         $this->registerEntryEvents();
         $this->registerCpRoutes();
-        $this->registerPermissions();
     }
 
     /**
@@ -181,28 +178,7 @@ class Plugin extends BasePlugin
             function(RegisterUrlRulesEvent $event) {
                 // key = URL path after /admin/, value = plugin-handle/controller/action
                 $event->rules['entry-activity-log'] = 'entry-activity-log/logs/index';
-            }
-        );
-    }
-
-    /**
-     * Adds a "Clear the activity log" checkbox under Settings -> Users -> (group/user) -> Permissions.
-     * Requires Craft Pro (user groups/permissions are a Pro feature).
-     */
-    private function registerPermissions(): void
-    {
-        Event::on(
-            UserPermissions::class,
-            UserPermissions::EVENT_REGISTER_PERMISSIONS,
-            function(RegisterUserPermissionsEvent $event) {
-                $event->permissions[] = [
-                    'heading' => Craft::t('entry-activity-log', 'Entry Activity Log'),
-                    'permissions' => [
-                        Logs::PERMISSION_CLEAR => [
-                            'label' => Craft::t('entry-activity-log', 'Clear the activity log'),
-                        ],
-                    ],
-                ];
+                $event->rules['entry-activity-log/export'] = 'entry-activity-log/logs/export';
             }
         );
     }

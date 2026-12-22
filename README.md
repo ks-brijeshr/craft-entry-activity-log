@@ -39,8 +39,9 @@ Then run `composer require entrytrail/craft-entry-activity-log` and `php craft p
 
 - Save, create or delete an entry, then open **Entry Activity Log** in the control panel's main nav.
 - Settings live at **Settings → Plugins → Entry Activity Log**.
-- Users who aren't admins need the **Access Entry Activity Log** permission to see the page,
-  and **Clear the activity log** to see the Clear log button.
+- Users who aren't admins need the **Access Entry Activity Log** permission to see the page.
+- Only admins can export or clear the log. To export, filter or search the log, then click
+  **Export CSV** to download every matching row.
 
 ### Config file
 

@@ -6,7 +6,8 @@
 {% set title = 'Entry Activity Log'|t('entry-activity-log') %}
 
 {% block actionButton %}
-    {% if canClear and totalLogs %}
+    {# Hiding the button is only for looks: LogsController::actionClear() checks for an admin again. #}
+    {% if isAdmin and totalLogs %}
         <form method="post" accept-charset="UTF-8">
             {# csrfInput: Craft rejects POSTs without a valid token.
                actionInput: tells Craft which controller action handles the post.
@@ -29,6 +30,8 @@
     .eal-filters label { display: block; margin-bottom: 4px; font-weight: bold; font-size: 12px; }
     .eal-filters .eal-search { min-width: 220px; }
     .eal-filters .eal-search .text { padding-inline-end: 30px; }
+    .eal-summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+    .eal-summary p { margin: 0; }
     .eal-date { white-space: nowrap; }
     .eal-pager { display: flex; align-items: center; gap: 10px; margin-top: 20px; }
 {% endcss %}
@@ -125,6 +128,7 @@
         {% if logs is empty %}
             <p class="zilch">{{ 'No log rows match these filters.'|t('entry-activity-log') }}</p>
         {% else %}
+        <div class="eal-summary">
             <p class="light">
                 {% if activeFilters is not empty %}
                     {{ 'Showing {first}–{last} of {total} matching rows ({all} in total).'|t('entry-activity-log', {
@@ -136,6 +140,11 @@
                     }) }}
                 {% endif %}
             </p>
+            {% if isAdmin %}
+                {# Exports every row matching the filters the page was loaded with, not just this page. #}
+                <a class="btn" href="{{ cpUrl('entry-activity-log/export', activeFilters) }}">{{ 'Export CSV'|t('entry-activity-log') }}</a>
+            {% endif %}
+        </div>
             <table class="data fullwidth">
                 <thead>
                     <tr>
