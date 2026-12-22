@@ -32,9 +32,6 @@ class Logs extends Component
     /** "User" filter value for rows with no user (console commands, queue jobs, deleted users). */
     public const USER_SYSTEM = 'system';
 
-    /** Permission name registered in Plugin::registerPermissions(). */
-    public const PERMISSION_CLEAR = 'entryActivityLog-clearLogs';
-
     /**
      * Writes one log row for the given entry.
      */
@@ -79,8 +76,9 @@ class Logs extends Component
      * read-only list page doesn't need full objects.
      *
      * @param array $filters See applyFilters() for the keys.
+     * @param int|null $limit null returns every matching row (used by the CSV export).
      */
-    public function getLogs(array $filters = [], int $offset = 0, int $limit = 7): array
+    public function getLogs(array $filters = [], int $offset = 0, ?int $limit = 7): array
     {
         $query = (new Query())
             ->select([

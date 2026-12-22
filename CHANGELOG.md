@@ -1,11 +1,22 @@
 # Release Notes for Entry Activity Log
 
+## 1.2.0 - 2026-12-22
+
+### Added
+- Admins can export the filtered log rows to a CSV file.
+
+### Changed
+- Only admins can now clear the log.
+
+### Removed
+- Removed the "Clear the activity log" user permission.
+
 ## 1.1.0 - 2026-12-22
 
 ### Added
 - Filter the log by action, section, user and date range.
 - Search the log by entry title, with a button to clear the search.
-- Page through all log rows, 50 per page. Previously only the newest 100 rows were shown.
+- Page through all log rows, 7 per page. Previously only the newest 100 rows were shown.
 
 ### Changed
 - The log now shows the date and the time, including seconds.
